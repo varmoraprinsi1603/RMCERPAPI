@@ -9,7 +9,6 @@ namespace RMCERPAPI.Models
             UserID = 0;
             UserName = "";
             Password = "";
-            Name = "";
             EmailID = "";
             Mobile = "";
             RoleID = 0;
@@ -20,7 +19,6 @@ namespace RMCERPAPI.Models
         public decimal UserID { get; set; }
         public string UserName { get; set; }
         public string Password { get; set; }
-        public string Name { get; set; }
         public string EmailID { get; set; }
         public string Mobile { get; set; }
         public decimal RoleID { get; set; } 

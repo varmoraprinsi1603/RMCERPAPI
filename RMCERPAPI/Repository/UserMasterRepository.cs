@@ -45,6 +45,7 @@ using RMCERPAPI.Models;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System;
 
 namespace RMCERPAPI.Repository
 {
@@ -148,7 +149,7 @@ namespace RMCERPAPI.Repository
                     PrcType = 4,
                     UserName = model.UserName,
                     Password = model.Password,
-                    Name = model.Name,
+                   
                     EmailID = model.EmailID,
                     Mobile = model.Mobile,
                     RoleID = model.RoleID,
@@ -181,7 +182,7 @@ namespace RMCERPAPI.Repository
                     UserID = model.UserID,
                     UserName = model.UserName,
                     Password = model.Password,
-                    Name = model.Name,
+                   
                     EmailID = model.EmailID,
                     Mobile = model.Mobile,
                     RoleID = model.RoleID,
@@ -274,6 +275,150 @@ namespace RMCERPAPI.Repository
                     2000,
                     CommandType.StoredProcedure
                 ).ToList();
+            }
+        }
+
+        // =========================
+        // GET PERMISSIONS FOR USER
+        // =========================
+        public List<PermissionModel> GetPermissionsForUser(decimal userID)
+        {
+            using (IDbConnection connection = OpenConnection())
+            {
+                string sql = @"
+            SELECT
+                P.PermissionID,
+                P.PermissionKey,
+                P.PermissionName,
+                P.ModuleName,
+                P.IsActive,
+                ISNULL(UP.IsAllowed, 0) AS IsAllowed
+            FROM dbo.PermissionMaster P
+            LEFT JOIN dbo.UserPermissions UP
+                ON UP.PermissionKey = P.PermissionKey
+                AND UP.UserID = @UserID
+            WHERE P.IsActive = 1
+            ORDER BY P.ModuleName, P.PermissionID;";
+
+                return connection.Query<PermissionModel>(
+                    sql,
+                    new { UserID = userID }
+                ).ToList();
+            }
+        }
+
+
+        // =========================
+        // UPDATE USER PERMISSIONS
+        // Admin grants selected permissions
+        // =========================
+        public bool UpdateUserPermissions(
+            decimal userID,
+            List<string> permissionKeys,
+            decimal adminUserID)
+        {
+            using (IDbConnection connection = OpenConnection())
+            {
+                using (var transaction = connection.BeginTransaction())
+                {
+                    try
+                    {
+                        var userExists = connection.ExecuteScalar<int>(
+                            @"SELECT COUNT(1)
+                      FROM dbo.UserMaster
+                      WHERE UserID = @UserID;",
+                            new { UserID = userID },
+                            transaction
+                        );
+
+                        if (userExists == 0)
+                            throw new Exception("User not found.");
+
+                        permissionKeys = (permissionKeys ?? new List<string>())
+                            .Where(key => !string.IsNullOrWhiteSpace(key))
+                            .Select(key => key.Trim())
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+
+                        if (permissionKeys.Count > 0)
+                        {
+                            var validCount = connection.ExecuteScalar<int>(
+                                @"SELECT COUNT(DISTINCT PermissionKey)
+                          FROM dbo.PermissionMaster
+                          WHERE IsActive = 1
+                            AND PermissionKey IN @PermissionKeys;",
+                                new { PermissionKeys = permissionKeys },
+                                transaction
+                            );
+
+                            if (validCount != permissionKeys.Count)
+                                throw new Exception(
+                                    "One or more permission keys are invalid or inactive."
+                                );
+                        }
+
+                        // First revoke all existing permissions for this user.
+                        connection.Execute(
+                            @"UPDATE dbo.UserPermissions
+                      SET IsAllowed = 0,
+                          ModifiedBy = @AdminUserID,
+                          ModifiedDate = GETDATE()
+                      WHERE UserID = @UserID;",
+                            new
+                            {
+                                UserID = userID,
+                                AdminUserID = adminUserID
+                            },
+                            transaction
+                        );
+
+                        // Grant only the permissions selected by Admin.
+                        foreach (string permissionKey in permissionKeys)
+                        {
+                            connection.Execute(
+                                @"
+                        IF EXISTS (
+                            SELECT 1
+                            FROM dbo.UserPermissions
+                            WHERE UserID = @UserID
+                              AND PermissionKey = @PermissionKey
+                        )
+                        BEGIN
+                            UPDATE dbo.UserPermissions
+                            SET IsAllowed = 1,
+                                ModifiedBy = @AdminUserID,
+                                ModifiedDate = GETDATE()
+                            WHERE UserID = @UserID
+                              AND PermissionKey = @PermissionKey;
+                        END
+                        ELSE
+                        BEGIN
+                            INSERT INTO dbo.UserPermissions
+                                (UserID, PermissionKey, IsAllowed,
+                                 CreatedBy, CreatedDate)
+                            VALUES
+                                (@UserID, @PermissionKey, 1,
+                                 @AdminUserID, GETDATE());
+                        END;",
+                                new
+                                {
+                                    UserID = userID,
+                                    PermissionKey = permissionKey,
+                                    AdminUserID = adminUserID
+                                },
+                                transaction
+                            );
+                        }
+
+                        transaction.Commit();
+                        return true;
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
             }
         }
     }

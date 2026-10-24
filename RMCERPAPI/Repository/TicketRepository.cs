@@ -10,19 +10,19 @@ namespace RMCERPAPI.Repository
     public class TicketRepository : BaseRepository
     {
         // 1. Get Ticket List
-        public List<TicketModel> GetTicketList()
+        public List<TicketModel> GetTicketList(decimal currentUserID, string userRole)
         {
             using (IDbConnection connection = OpenConnection())
             {
-                string sql = "ProcTicketMaster";
-
                 var param = new
                 {
-                    PrcType = 1
+                    PrcType = 1,
+                    CurrentUserID = currentUserID,
+                    CurrentUserRole = userRole
                 };
 
                 return connection.Query<TicketModel>(
-                    sql,
+                    "ProcTicketMaster",
                     param,
                     null,
                     true,
@@ -32,7 +32,6 @@ namespace RMCERPAPI.Repository
             }
         }
 
-    
         // Get Escalated Tickets
         public List<TicketModel> GetEscalatedTickets()
         {
@@ -55,7 +54,6 @@ namespace RMCERPAPI.Repository
                 ).ToList();
             }
         }
-
 
 
         public List<TicketModel> GetTicketListPaged(
@@ -109,20 +107,23 @@ namespace RMCERPAPI.Repository
 
 
         // 2. Get Ticket By ID
-        public TicketModel GetTicketByID(decimal TicketID)
+        public TicketModel GetTicketByID(
+            decimal TicketID,
+            decimal currentUserID,
+            string userRole)
         {
             using (IDbConnection connection = OpenConnection())
             {
-                string sql = "ProcTicketMaster";
-
                 var param = new
                 {
                     PrcType = 2,
-                    TicketID = TicketID
+                    TicketID = TicketID,
+                    CurrentUserID = currentUserID,
+                    CurrentUserRole = userRole
                 };
 
                 return connection.Query<TicketModel>(
-                    sql,
+                    "ProcTicketMaster",
                     param,
                     null,
                     true,
@@ -131,7 +132,6 @@ namespace RMCERPAPI.Repository
                 ).FirstOrDefault();
             }
         }
-
 
         // 3. Create Ticket
         public decimal AddTicket(TicketModel model)
@@ -204,6 +204,7 @@ namespace RMCERPAPI.Repository
                 ).FirstOrDefault();
             }
         }
+
         // 5. Change Ticket Status
         public TicketModel ChangeStatus(
             decimal TicketID,
@@ -540,6 +541,30 @@ namespace RMCERPAPI.Repository
                     2000,
                     CommandType.StoredProcedure
                 ).ToList();
+            }
+        }
+
+        public bool HasPermission(decimal userID, string permissionKey)
+        {
+            using (IDbConnection connection = OpenConnection())
+            {
+                string sql = @"
+            SELECT COUNT(1)
+            FROM dbo.UserPermissions UP
+            INNER JOIN dbo.PermissionMaster PM
+                ON PM.PermissionKey = UP.PermissionKey
+            WHERE UP.UserID = @UserID
+              AND UP.PermissionKey = @PermissionKey
+              AND UP.IsAllowed = 1
+              AND PM.IsActive = 1;";
+
+                return connection.ExecuteScalar<int>(
+                    sql,
+                    new
+                    {
+                        UserID = userID,
+                        PermissionKey = permissionKey
+                    }) > 0;
             }
         }
     }

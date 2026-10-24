@@ -367,5 +367,126 @@ namespace RMCERPAPI.Controllers
                 });
             }
         }
+
+        // =========================
+        // GET MY PERMISSIONS
+        // Any authenticated user can view their own permissions
+        // =========================
+        [Authorize]
+        [HttpGet]
+        public IActionResult GetMyPermissions()
+        {
+            try
+            {
+                string userIdValue =
+                    User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+                if (!decimal.TryParse(userIdValue, out decimal userID))
+                    return Unauthorized();
+
+                var data =
+                    _userMasterRepository.GetPermissionsForUser(userID);
+
+                return Ok(new
+                {
+                    Data = data,
+                    Status = 1,
+                    Message = "Your permissions fetched successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new
+                {
+                    Status = 0,
+                    Message = ex.Message
+                });
+            }
+        }
+
+
+        // =========================
+        // GET PERMISSIONS FOR A USER
+        // Admin only
+        // =========================
+        [Authorize(Roles = "Admin")]
+        [HttpGet]
+        public IActionResult GetUserPermissions(decimal UserID)
+        {
+            try
+            {
+                if (UserID <= 0)
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "Invalid UserID."
+                    });
+
+                var data =
+                    _userMasterRepository.GetPermissionsForUser(UserID);
+
+                return Ok(new
+                {
+                    Data = data,
+                    Status = 1,
+                    Message = "User permissions fetched successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new
+                {
+                    Status = 0,
+                    Message = ex.Message
+                });
+            }
+        }
+
+
+        // =========================
+        // UPDATE USER PERMISSIONS
+        // Admin only
+        // =========================
+        [Authorize(Roles = "Admin")]
+        [HttpPut]
+        public IActionResult UpdateUserPermissions(
+            [FromBody] UpdateUserPermissionsModel model)
+        {
+            try
+            {
+                if (model == null || model.UserID <= 0)
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "Invalid permission data."
+                    });
+
+                string adminIdValue =
+                    User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+                if (!decimal.TryParse(adminIdValue, out decimal adminUserID))
+                    return Unauthorized();
+
+                _userMasterRepository.UpdateUserPermissions(
+                    model.UserID,
+                    model.PermissionKeys,
+                    adminUserID
+                );
+
+                return Ok(new
+                {
+                    Status = 1,
+                    Message = "User permissions updated successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new
+                {
+                    Status = 0,
+                    Message = ex.Message
+                });
+            }
+        }
     }
 }
