@@ -1,46 +1,4 @@
-﻿//using Dapper;
-//using RMCERPAPI.Models;
-//using System.Data;
-//using System.Data.SqlClient;
-//using System.Linq;
-
-//namespace RMCERPAPI.Repository
-//{
-//    public class UserMasterRepository : BaseRepository
-//    {
-//        public UserMasterModel Login(string UserName, string Password)
-//        {
-//            using (IDbConnection connection = OpenConnection())
-//            {
-//                string sql = "ProcUserMaster";
-
-//                var param = new
-//                {
-//                    PrcType = 1,
-//                    UserName = UserName,
-//                    Password = Password
-//                };
-
-//                UserMasterModel data =
-//                    connection
-//                    .Query<UserMasterModel>(
-//                        sql,
-//                        param,
-//                        null,
-//                        true,
-//                        2000,
-//                        CommandType.StoredProcedure
-//                    )
-//                    .FirstOrDefault();
-
-//                return data;
-//            }
-//        }
-//    }
-//}
-
-
-using Dapper;
+﻿using Dapper;
 using RMCERPAPI.Models;
 using System.Collections.Generic;
 using System.Data;
@@ -185,8 +143,8 @@ namespace RMCERPAPI.Repository
                    
                     EmailID = model.EmailID,
                     Mobile = model.Mobile,
-                    RoleID = model.RoleID,
-                    IsActive = model.IsActive
+                    RoleID = model.RoleID
+                   
                 };
 
                 return connection.Query<UserMasterModel>(

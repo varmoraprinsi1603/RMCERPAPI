@@ -33,7 +33,9 @@ namespace RMCERPAPI.Repository
         }
 
         // Get Escalated Tickets
-        public List<TicketModel> GetEscalatedTickets()
+        public List<TicketModel> GetEscalatedTickets(
+            decimal currentUserID,
+            string currentUserRole)
         {
             using (IDbConnection connection = OpenConnection())
             {
@@ -41,7 +43,9 @@ namespace RMCERPAPI.Repository
 
                 var param = new
                 {
-                    PrcType = 15
+                    PrcType = 15,
+                    CurrentUserID = currentUserID,
+                    CurrentUserRole = currentUserRole
                 };
 
                 return connection.Query<TicketModel>(
@@ -133,6 +137,7 @@ namespace RMCERPAPI.Repository
             }
         }
 
+        
         // 3. Create Ticket
         public decimal AddTicket(TicketModel model)
         {
@@ -171,6 +176,78 @@ namespace RMCERPAPI.Repository
                     null,
                     2000,
                     CommandType.StoredProcedure
+                );
+            }
+        }
+
+
+
+        // =========================================
+        // Get Ticket Details for Admin Email Notification
+        // =========================================
+        public TicketModel GetTicketForNotification(decimal ticketID)
+        {
+            using (IDbConnection connection = OpenConnection())
+            {
+                string sql = @"
+            SELECT
+                T.TicketID,
+                T.TicketNo,
+                T.Title,
+                T.Description,
+                T.CategoryID,
+                C.CategoryName,
+                T.Priority,
+                T.CreatedDate,
+                T.SLADueDate,
+               -- T.Status,
+                T.AssignedTo,
+
+                COALESCE(
+                    NULLIF(T.AssignedToName, ''),
+                    AU.UserName
+                ) AS AssignedToName,
+
+                T.CreatedBy,
+                CU.UserName AS CreatedByName,
+                T.AssignedDate,
+                T.ResolvedDate,
+                T.ClosedDate,
+                T.CompanyName,
+                T.ContactPerson,
+                T.ContactNo,
+                T.EmailID,
+                T.StartDate,
+                T.EndDate,
+                T.Problem,
+                T.Remarks,
+                T.OtherRemarks,
+                T.AssignBy,
+
+                COALESCE(
+                    NULLIF(T.AssignByName, ''),
+                    AB.UserName
+                ) AS AssignByName
+
+            FROM Tickets T
+
+            LEFT JOIN UserMaster AB
+                ON T.AssignBy = AB.UserID
+
+            INNER JOIN TicketCategories C
+                ON T.CategoryID = C.CategoryID
+
+            INNER JOIN UserMaster CU
+                ON T.CreatedBy = CU.UserID
+
+            LEFT JOIN UserMaster AU
+                ON T.AssignedTo = AU.UserID
+
+            WHERE T.TicketID = @TicketID";
+
+                return connection.QueryFirstOrDefault<TicketModel>(
+                    sql,
+                    new { TicketID = ticketID }
                 );
             }
         }

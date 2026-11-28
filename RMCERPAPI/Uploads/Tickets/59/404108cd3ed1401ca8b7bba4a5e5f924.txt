@@ -1,0 +1,164 @@
+# Phase 2 
+
+## 2. Assignment and Reassignment
+
+Admin should be able to assign and reassign tickets to Support Executives.
+
+The system must maintain assignment history and should not lose previous assignment information.
+
+## 3. Ticket Activity / Audit History
+
+Maintain a complete activity history for each ticket.
+
+The system should record important events such as:
+
+* Ticket Created
+* Ticket Assigned
+* Ticket Reassigned* Priority Changed
+
+* Status Changed
+* Comment Added
+* Ticket Reopened
+* Ticket Resolved
+* Ticket Closed
+
+The ticket details page should display the complete activity timeline.
+
+## 4. SLA Management
+
+Implement SLA rules based on ticket priority.
+
+Example:
+
+* Low – 48 Hours
+* Medium – 24 Hours
+* High – 8 Hours
+* Critical – 4 Hours
+
+Calculate the ticket due date automatically.
+
+Display SLA status as:
+
+* Within SLA
+* At Risk
+* SLA Breached
+
+## 5. Ticket Escalation
+
+Implement an escalation mechanism for tickets that exceed their defined SLA.
+
+The system should identify tickets requiring escalation and display them separately for Admin/Senior Support.
+
+## 6. Ticket Attachments
+
+Users should be able to upload attachments while creating or updating a ticket.
+
+Implement:
+
+* File validation
+* File size validation
+* Secure file naming
+* Download
+* Delete according to user permissions
+
+## 7. Advanced Search and Pagination
+
+Improve the ticket listing page with filtering by:
+
+* Ticket Number
+* Status
+* Priority
+* Category
+* Assigned Employee
+* From Date
+* To Date
+
+Implement server-side pagination.
+
+Do not retrieve all records and paginate them on the client side.
+
+## 8. Role-Based Access
+
+Enforce proper authorization for:
+
+User:
+
+* Create Ticket
+* View Own Tickets
+* Comment
+* Upload Attachment
+* Close/Reopen Own Ticket
+
+Support Executive:
+
+* View Assigned Tickets
+* Update Status
+* Comment
+* Upload Attachment
+* Resolve Ticket
+
+Admin:
+
+* View All Tickets
+* Assign/Reassign
+* Change Priority
+* Manage Users
+* View Audit History
+* View Reports
+
+Authorization must be enforced at the API level and not only by hiding UI controls.
+
+## 9. Ticket Reopen Workflow
+
+A resolved/closed ticket should be reopenable where permitted.
+
+The complete status history must be preserved.
+
+Example:
+
+Open → In Progress → Resolved → Reopened → In Progress → Resolved → Closed
+
+## 10. Operational Dashboard
+
+Enhance the dashboard to provide useful operational information.
+
+Admin dashboard should include:
+
+* Total Tickets
+* Open Tickets
+* In Progress
+* Resolved
+* Closed
+* Unassigned Tickets
+* Critical Tickets
+* SLA At Risk
+* SLA Breached
+* Tickets by Category
+* Tickets by Priority
+* Tickets by Support Executive
+* Average Resolution Time
+
+Support Executive dashboard should focus on their assigned workload and overdue/SLA-related tickets.
+
+## 11. Excel Reports
+
+Enhance the existing Excel export functionality.
+
+Ticket Summary Report should support filtering and export.
+
+Performance Report should include:
+
+* Support Executive
+* Tickets Assigned
+* Tickets Resolved
+* Tickets Pending
+* SLA Met
+* SLA Breached
+* Average Resolution Time
+
+
+
+**  MAIL TOAST MESSAGE   
+
+**  customer mail 
+    save ticket and mail sent to admin  automatic

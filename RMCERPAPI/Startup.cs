@@ -77,6 +77,8 @@ namespace RMCERPAPI
             services.AddScoped<TicketRepository>();
             services.AddScoped<DashboardRepository>();
             services.AddScoped<EmailService>();
+            services.AddScoped<TicketEmailTemplateService>();
+            services.AddScoped<PermissionService>();
 
             services.AddSwaggerGen(c =>
             {

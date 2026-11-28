@@ -52,11 +52,11 @@ namespace RMCERPAPI.Services
 
                 mail.Body = body;
 
-                mail.IsBodyHtml = false;
+                mail.IsBodyHtml = true;
 
                 using (var smtp = new SmtpClient(
                     smtpHost,
-                    smtpPort))
+                    smtpPort)) 
                 {
                     smtp.Credentials =
                         new NetworkCredential(

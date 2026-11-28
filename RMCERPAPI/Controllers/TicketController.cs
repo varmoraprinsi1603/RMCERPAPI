@@ -8,6 +8,9 @@ using RMCERPAPI.Services;
 using System.Threading.Tasks;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using System.Linq;
+using Microsoft.Extensions.Configuration;
+using System.Collections.Generic;
 
 namespace RMCERPAPI.Controllers
 {
@@ -18,24 +21,37 @@ namespace RMCERPAPI.Controllers
     {
         private readonly TicketRepository _ticketRepository;
         private readonly EmailService _emailService;
+        private readonly PermissionService _permissionService;
+        private readonly IConfiguration _configuration;
+        private readonly TicketEmailTemplateService _ticketEmailTemplateService;
 
         public TicketController(
-            TicketRepository ticketRepository,
-            EmailService emailService)
+    TicketRepository ticketRepository,
+    EmailService emailService,
+    TicketEmailTemplateService ticketEmailTemplateService,
+    PermissionService permissionService,
+    IConfiguration configuration)
         {
             _ticketRepository = ticketRepository;
             _emailService = emailService;
-        } 
-
+            _ticketEmailTemplateService = ticketEmailTemplateService;
+            _permissionService = permissionService;
+            _configuration = configuration;
+        }
 
         // =========================================
         // 1. Get Ticket List
         // =========================================
         [HttpGet]
-        public IActionResult GetTicketList()
+        public async Task<IActionResult> GetTicketList()
         {
             try
             {
+                if (!await HasTicketPermissionAsync("Ticket.View"))
+                {
+                    return PermissionDenied();
+                }
+
                 var data = _ticketRepository.GetTicketList(
                                 GetCurrentUserID(),
                                 GetCurrentRole()
@@ -58,9 +74,12 @@ namespace RMCERPAPI.Controllers
             }
         }
 
+        // =========================================
+        // GetTicketListPaged
+        // =========================================
 
         [HttpGet]
-        public IActionResult GetTicketListPaged(
+        public async Task<IActionResult> GetTicketListPaged(
             string ticketNo = null,
             string status = null,
             string priority = null,
@@ -73,6 +92,10 @@ namespace RMCERPAPI.Controllers
         {
             try
             {
+                if (!await HasTicketPermissionAsync("Ticket.View"))
+                {
+                    return PermissionDenied();
+                }
 
                 var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 var userRole = User.FindFirst(ClaimTypes.Role)?.Value;
@@ -149,20 +172,19 @@ namespace RMCERPAPI.Controllers
 
         [HttpGet]
         [Authorize]
-        public IActionResult GetEscalatedTickets()
+        public async Task<IActionResult> GetEscalatedTickets()
         {
             try
             {
-                if (!string.Equals(
-                        GetCurrentRole(),
-                        "Admin",
-                        StringComparison.OrdinalIgnoreCase)
-                   && !HasTicketPermission("EscalatedTickets.View"))
+                if (!await HasTicketPermissionAsync("EscalatedTickets.View"))
                 {
                     return Forbid();
                 }
 
-                var data = _ticketRepository.GetEscalatedTickets();
+                var data = _ticketRepository.GetEscalatedTickets(
+                    GetCurrentUserID(),
+                    GetCurrentRole()
+                );
 
                 return Ok(new
                 {
@@ -186,12 +208,26 @@ namespace RMCERPAPI.Controllers
         // =========================================
         [HttpPost]
         public async Task<IActionResult> SendTicketMail(
-            string ToEmail,
-            string Subject,
-            string Body)
+            decimal TicketID,
+            string ToEmail)
         {
             try
             {
+                // Existing permission preserved
+                if (!await HasTicketPermissionAsync("Ticket.SendEmail"))
+                {
+                    return PermissionDenied();
+                }
+
+                if (TicketID <= 0)
+                {
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "Valid Ticket ID is required."
+                    });
+                }
+
                 if (string.IsNullOrWhiteSpace(ToEmail))
                 {
                     return BadRequest(new
@@ -201,28 +237,33 @@ namespace RMCERPAPI.Controllers
                     });
                 }
 
-                if (string.IsNullOrWhiteSpace(Subject))
+                // Fetch ticket details with existing access validation
+                var ticket = _ticketRepository.GetTicketByID(
+                    TicketID,
+                    GetCurrentUserID(),
+                    GetCurrentRole()
+                );
+
+                if (ticket == null)
                 {
-                    return BadRequest(new
+                    return NotFound(new
                     {
                         Status = 0,
-                        Message = "Email subject is required."
+                        Message = "Ticket not found or access denied."
                     });
                 }
 
-                if (string.IsNullOrWhiteSpace(Body))
-                {
-                    return BadRequest(new
-                    {
-                        Status = 0,
-                        Message = "Email body is required."
-                    });
-                }
+                string subject = string.IsNullOrWhiteSpace(ticket.TicketNo)
+                    ? "RMC ERP - Support Ticket"
+                    : $"RMC ERP - Ticket {ticket.TicketNo}";
+
+                // Common email template
+                string body = await BuildTicketEmailBodyAsync(ticket);
 
                 await _emailService.SendEmailAsync(
                     ToEmail,
-                    Subject,
-                    Body
+                    subject,
+                    body
                 );
 
                 return Ok(new
@@ -241,13 +282,12 @@ namespace RMCERPAPI.Controllers
             }
         }
 
-
         // =========================================
         // 2. Get Ticket By ID
         // =========================================
 
         [HttpGet]
-        public IActionResult GetTicketByID(decimal TicketID)
+        public async Task<IActionResult> GetTicketByID(decimal TicketID)
         {
             try
             {
@@ -287,21 +327,12 @@ namespace RMCERPAPI.Controllers
 
                 if (!isAdmin)
                 {
-                    if (!HasTicketPermission("Ticket.View"))
+                    if (!await HasTicketPermissionAsync("Ticket.View"))
                     {
                         return PermissionDenied();
                     }
 
-                    bool hasAccess =
-                         (userRole.Equals(
-                             "Support Executive",
-                            StringComparison.OrdinalIgnoreCase) && isAssigned) ||
-                         (userRole.Equals(
-                             "Developer",
-                            StringComparison.OrdinalIgnoreCase) && isAssigned) ||
-                         (userRole.Equals(
-                             "Sales/Marketing",
-                            StringComparison.OrdinalIgnoreCase) && isCreator);
+                    bool hasAccess = isCreator || isAssigned;
 
                     if (!hasAccess)
                     {
@@ -331,12 +362,14 @@ namespace RMCERPAPI.Controllers
         }
 
 
+       
         // =========================================
         // 3. Create Ticket
         // =========================================
 
+
         [HttpPost]
-        public IActionResult AddTicket([FromBody] TicketModel model)
+        public async Task<IActionResult> AddTicket([FromBody] TicketModel model)
         {
             try
             {
@@ -392,33 +425,70 @@ namespace RMCERPAPI.Controllers
                 bool isAdmin = userRole.Equals(
                     "Admin", StringComparison.OrdinalIgnoreCase);
 
-                if (!isAdmin && !HasTicketPermission("Ticket.Create"))
+                if (!isAdmin && !await HasTicketPermissionAsync("Ticket.Create"))
                 {
                     return PermissionDenied();
                 }
 
-                //if (!isAdmin &&
-                //    userRole != "Support Executive" &&
-                //    userRole != "Sales/Marketing" &&
-                //    userRole != "User")
-                //{
-                //    return StatusCode(403, new
-                //    {
-                //        Status = 0,
-                //        Message = "Your role is not allowed to create tickets."
-                //    });
-                //}
-
-                // Always trust the authenticated identity, not frontend data.
+                // Always trust authenticated identity.
                 model.CreatedBy = currentUserID;
 
+                // Save ticket first.
                 decimal ticketID = _ticketRepository.AddTicket(model);
+
+                if (ticketID <= 0)
+                {
+                    return StatusCode(500, new
+                    {
+                        Status = 0,
+                        Message = "Ticket could not be saved. Please try again."
+                    });
+                }
+
+                // Send automatic Admin notification after successful save.
+                bool adminEmailSent = false;
+                string adminEmailMessage;
+
+                try
+                {
+                    string adminEmail = _configuration["EmailSettings:AdminEmail"];
+
+                    if (string.IsNullOrWhiteSpace(adminEmail))
+                    {
+                        throw new Exception("Admin email is not configured.");
+                    }
+
+                    var savedTicket = _ticketRepository.GetTicketForNotification(ticketID);
+
+                    if (savedTicket == null)
+                    {
+                        throw new Exception("Saved ticket details could not be fetched.");
+                    }
+
+                    string subject = string.IsNullOrWhiteSpace(savedTicket.TicketNo)
+                        ? "RMC ERP - Support Ticket"
+                        : $"RMC ERP - Ticket {savedTicket.TicketNo}";
+
+                    string body = await BuildTicketEmailBodyAsync(savedTicket);
+
+                    await _emailService.SendEmailAsync(adminEmail, subject, body);
+
+                    adminEmailSent = true;
+                    adminEmailMessage = "Admin notification email sent successfully.";
+                }
+                catch (Exception emailEx)
+                {
+                    adminEmailMessage =
+                        $"Ticket saved successfully, but Admin notification email could not be sent: {emailEx.Message}";
+                }
 
                 return Ok(new
                 {
                     TicketID = ticketID,
                     Status = 1,
-                    Message = "Ticket created successfully."
+                    Message = "Ticket created successfully.",
+                    AdminEmailSent = adminEmailSent,
+                    AdminEmailMessage = adminEmailMessage
                 });
             }
             catch (Exception ex)
@@ -431,14 +501,12 @@ namespace RMCERPAPI.Controllers
             }
         }
 
-
-
         // =========================================
         // 4. Assign Ticket
         // =========================================
 
         [HttpPut]
-        public IActionResult AssignTicket(
+        public async Task<IActionResult> AssignTicket(
             decimal TicketID,
             decimal AssignedTo,
             decimal AssignBy)
@@ -468,7 +536,7 @@ namespace RMCERPAPI.Controllers
                 }
 
                 // Admin bypasses individual permission checks.
-                if (!HasTicketPermission("Ticket.Assign"))
+                if (!await HasTicketPermissionAsync("Ticket.Assign"))
                 {
                     return PermissionDenied();
                 }
@@ -488,10 +556,13 @@ namespace RMCERPAPI.Controllers
                     });
                 }
 
-                if (!HasAccessToTicket(ticket))
-                {
+                bool isAdmin = userRole.Equals(
+                    "Admin",
+                    StringComparison.OrdinalIgnoreCase
+                );
+
+                if (!isAdmin && ticket.CreatedBy != currentUserID)
                     return PermissionDenied();
-                }
 
                 // Never trust AssignBy supplied by the frontend.
                 AssignBy = currentUserID;
@@ -562,12 +633,13 @@ namespace RMCERPAPI.Controllers
             }
         }
 
+
         // =========================================
         // 5. Change Ticket Status
         // =========================================
 
         [HttpPut]
-        public IActionResult ChangeStatus(
+        public async Task<IActionResult> ChangeStatus(
             decimal TicketID,
             string Status,
             string OldStatus,
@@ -597,11 +669,39 @@ namespace RMCERPAPI.Controllers
                     });
                 }
 
+                // Only permission-based authorization.
+                if (!await HasTicketPermissionAsync("Ticket.ChangeStatus"))
+                {
+                    return PermissionDenied();
+                }
+
+                string requestedStatus = Status.Trim();
+
+                // All users can use these four statuses.
+                string[] allowedStatuses =
+                {
+            "Open",
+            "In Progress",
+            "Resolved",
+            "Closed"
+        };
+
+                if (!allowedStatuses.Contains(
+                    requestedStatus,
+                    StringComparer.OrdinalIgnoreCase))
+                {
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "Invalid ticket status."
+                    });
+                }
+
                 var ticket = _ticketRepository.GetTicketByID(
-                                  TicketID,
-                                  GetCurrentUserID(),
-                                  GetCurrentRole()
-                             );
+                    TicketID,
+                    GetCurrentUserID(),
+                    GetCurrentRole()
+                );
 
                 if (ticket == null)
                 {
@@ -612,70 +712,12 @@ namespace RMCERPAPI.Controllers
                     });
                 }
 
-                string requestedStatus = Status.Trim();
-
-                bool isAdmin = userRole.Equals(
-                    "Admin", StringComparison.OrdinalIgnoreCase);
-
-                if (!isAdmin)
-                {
-                    if (!HasTicketPermission("Ticket.ChangeStatus"))
-                    {
-                        return PermissionDenied();
-                    }
-
-                    bool isCreator = ticket.CreatedBy == currentUserID;
-                    bool isAssigned = ticket.AssignedTo == currentUserID;
-
-                    if (userRole.Equals(
-                        "Sales/Marketing",
-                        StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (!isCreator)
-                            return Forbid();
-                    }
-                    else if (userRole.Equals(
-                        "Support Executive",
-                        StringComparison.OrdinalIgnoreCase) ||
-                             userRole.Equals(
-                        "Developer",
-                        StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (!isAssigned)
-                            return Forbid();
-
-                        if (userRole.Equals(
-                            "Developer",
-                            StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (!requestedStatus.Equals(
-                                    "In Progress",
-                                    StringComparison.OrdinalIgnoreCase) &&
-                                !requestedStatus.Equals(
-                                    "Resolved",
-                                    StringComparison.OrdinalIgnoreCase))
-                            {
-                                return BadRequest(new
-                                {
-                                    Status = 0,
-                                    Message = "Developers can only change status to In Progress or Resolved."
-                                });
-                            }
-                        }
-                    }
-                    else
-                    {
-                        return Forbid();
-                    }
-                }
-
-                // Always use the status currently stored in the database.
-                // Never trust ChangedBy or OldStatus from the frontend.
                 var data = _ticketRepository.ChangeStatus(
                     TicketID,
                     requestedStatus,
                     ticket.Status,
-                    currentUserID);
+                    currentUserID
+                );
 
                 if (data == null)
                 {
@@ -703,11 +745,12 @@ namespace RMCERPAPI.Controllers
             }
         }
 
+
         // =========================================
         // 6. Get Ticket History
         // =========================================
         [HttpGet]
-        public IActionResult GetTicketHistory(decimal TicketID)
+        public async Task<IActionResult> GetTicketHistory(decimal TicketID)
         {
             try
             {
@@ -723,10 +766,10 @@ namespace RMCERPAPI.Controllers
                 if (ticket == null)
                     return NotFound(new { Status = 0, Message = "Ticket not found." });
 
-                if (!HasAccessToTicket(ticket))
+                if (!HasHistoryAccessToTicket(ticket))
                     return PermissionDenied();
 
-                if (!HasTicketPermission("Ticket.ViewHistory"))
+                if (!await HasTicketPermissionAsync("Ticket.ViewHistory"))
                     return PermissionDenied();
 
                 var data = _ticketRepository.GetTicketHistory(TicketID);
@@ -756,7 +799,7 @@ namespace RMCERPAPI.Controllers
         //  GetTicketAssignmentHistory
         // =========================================
         [HttpGet]
-        public IActionResult GetTicketAssignmentHistory(decimal TicketID)
+        public async Task<IActionResult> GetTicketAssignmentHistory(decimal TicketID)
         {
             try
             {
@@ -772,10 +815,10 @@ namespace RMCERPAPI.Controllers
                 if (ticket == null)
                     return NotFound(new { Status = 0, Message = "Ticket not found." });
 
-                if (!HasAccessToTicket(ticket))
+                if (!HasHistoryAccessToTicket(ticket))
                     return PermissionDenied();
 
-                if (!HasTicketPermission("Ticket.ViewHistory"))
+                if (!await HasTicketPermissionAsync("Ticket.ViewHistory"))
                     return PermissionDenied();
 
                 var data = _ticketRepository.GetTicketAssignmentHistory(TicketID);
@@ -805,7 +848,7 @@ namespace RMCERPAPI.Controllers
         // GetTicketPriorityHistory
         // =========================================
         [HttpGet]
-        public IActionResult GetTicketPriorityHistory(decimal TicketID)
+        public async Task<IActionResult> GetTicketPriorityHistory(decimal TicketID)
         {
             try
             {
@@ -821,10 +864,10 @@ namespace RMCERPAPI.Controllers
                 if (ticket == null)
                     return NotFound(new { Status = 0, Message = "Ticket not found." });
 
-                if (!HasAccessToTicket(ticket))
+                if (!HasHistoryAccessToTicket(ticket))
                     return PermissionDenied();
 
-                if (!HasTicketPermission("Ticket.ViewHistory"))
+                if (!await HasTicketPermissionAsync("Ticket.ViewHistory"))
                     return PermissionDenied();
 
                 var data = _ticketRepository.GetTicketPriorityHistory(TicketID);
@@ -855,7 +898,7 @@ namespace RMCERPAPI.Controllers
         // =========================================
 
         [HttpPost]
-        public IActionResult AddTicketComment(
+        public async Task<IActionResult> AddTicketComment(
             decimal TicketID,
             string Comment,
             decimal CommentedBy)
@@ -908,20 +951,21 @@ namespace RMCERPAPI.Controllers
                     });
                 }
 
-                bool isAdmin = userRole.Equals(
-                    "Admin", StringComparison.OrdinalIgnoreCase);
 
-                if (!isAdmin)
+                // Check permission. Admin bypass is handled by helper.
+                if (!await HasTicketPermissionAsync("Ticket.AddComment"))
                 {
-                    if (!HasTicketPermission("Ticket.AddComment"))
-                    {
-                        return PermissionDenied();
-                    }
+                    return PermissionDenied();
+                }
 
-                    if (!HasAccessToTicket(ticket))
-                    {
-                        return PermissionDenied();
-                    }
+                // Ticket access is role-independent.
+                bool canAddComment =
+                    ticket.CreatedBy == currentUserID ||
+                    ticket.AssignedTo == currentUserID;
+
+                if (!canAddComment)
+                {
+                    return PermissionDenied();
                 }
 
                 // Always use the authenticated user's ID.
@@ -955,7 +999,7 @@ namespace RMCERPAPI.Controllers
 
 
         [HttpGet]
-        public IActionResult GetTicketCommentHistory(decimal TicketID)
+        public async Task<IActionResult> GetTicketCommentHistory(decimal TicketID)
         {
             try
             {
@@ -979,15 +1023,17 @@ namespace RMCERPAPI.Controllers
                         Message = "Ticket not found."
                     });
 
-                if (!HasAccessToTicket(ticket))
+                if (!HasHistoryAccessToTicket(ticket))
                     return PermissionDenied();
 
-                if (!HasTicketPermission("Ticket.ViewHistory"))
+                if (!await HasTicketPermissionAsync("Ticket.ViewHistory"))
+                {
                     return PermissionDenied();
+                }
 
                 var data = _ticketRepository.GetTicketCommentHistory(TicketID);
 
-                return Ok(new
+                return Ok(new   
                 {
                     Data = data,
                     Status = 1,
@@ -1011,7 +1057,6 @@ namespace RMCERPAPI.Controllers
                 });
             }
         }
-
 
 
         // =========================================
@@ -1046,11 +1091,11 @@ namespace RMCERPAPI.Controllers
         // 8. Get Support Executives
         // =========================================
         [HttpGet]
-        public IActionResult GetSupportExecutives()
+        public async Task<IActionResult> GetSupportExecutives()
         {
             try
             {
-                if (!HasTicketPermission("Ticket.Assign"))
+                if (!await HasTicketPermissionAsync("Ticket.Assign"))
                 {
                     return PermissionDenied();
                 }
@@ -1088,7 +1133,7 @@ namespace RMCERPAPI.Controllers
         // =========================================
 
         [HttpPut]
-        public IActionResult UpdateTicket([FromBody] TicketModel model)
+        public async Task<IActionResult> UpdateTicket([FromBody] TicketModel model)
         {
             try
             {
@@ -1143,12 +1188,16 @@ namespace RMCERPAPI.Controllers
        
                 if (!isAdmin)
                 {
-                    if (!HasTicketPermission("Ticket.Edit"))
+                    if (!await HasTicketPermissionAsync("Ticket.Edit"))
                     {
                         return PermissionDenied();
                     }
 
-                    if (!HasAccessToTicket(ticket))
+                    bool hasAccess =
+                        ticket.CreatedBy == currentUserID ||
+                        ticket.AssignedTo == currentUserID;
+
+                    if (!hasAccess)
                     {
                         return PermissionDenied();
                     }
@@ -1230,7 +1279,7 @@ namespace RMCERPAPI.Controllers
         // =========================================
 
         [HttpDelete]
-        public IActionResult DeleteTicket(decimal TicketID)
+        public async Task<IActionResult> DeleteTicket(decimal TicketID)
         {
             try
             {
@@ -1271,20 +1320,20 @@ namespace RMCERPAPI.Controllers
                     });
                 }
 
-                bool isAdmin = userRole.Equals(
-                    "Admin", StringComparison.OrdinalIgnoreCase);
-
-                if (!isAdmin)
+                // Check permission
+                if (!await HasTicketPermissionAsync("Ticket.Delete"))
                 {
-                    if (!HasTicketPermission("Ticket.Delete"))
-                    {
-                        return PermissionDenied();
-                    }
+                    return PermissionDenied();
+                }
 
-                    if (!HasAccessToTicket(ticket))
-                    {
-                        return PermissionDenied();
-                    }
+                // Check ticket ownership (role-independent)
+                bool canDeleteTicket =
+                    ticket.CreatedBy == currentUserID ||
+                    ticket.AssignedTo == currentUserID;
+
+                if (!canDeleteTicket)
+                {
+                    return PermissionDenied();
                 }
 
                 decimal deletedTicketID =
@@ -1318,56 +1367,11 @@ namespace RMCERPAPI.Controllers
 
 
         // =========================================================
-        // GENERATE TICKET SUMMARY REPORT
-        // =========================================================
-        //[Authorize(Roles = "Admin, Support Executive, User")]
-        //[HttpGet]
-        //public IActionResult GenerateTicketSummaryReport(
-        //    string FromDate = null,
-        //    string ToDate = null,
-        //    string Status = null,
-        //    string Priority = null,
-        //    string AssignedToName = null)
-        //{
-        //    try
-        //    {
-        //        string reportUrl =
-        //            "https://localhost:44390/CrystalReports/ReportViewer.aspx" +
-        //            "?ReportName=TicketSummary" +
-        //            "&TableName=TicketSummary" +
-        //            "&FromDate=" + Uri.EscapeDataString(FromDate ?? "") +
-        //            "&ToDate=" + Uri.EscapeDataString(ToDate ?? "") +
-        //            "&Status=" + Uri.EscapeDataString(Status ?? "") +
-        //            "&Priority=" + Uri.EscapeDataString(Priority ?? "") +
-        //            "&AssignedToName=" + Uri.EscapeDataString(AssignedToName ?? "");
-
-        //        return Ok(new
-        //        {
-        //            Data = new
-        //            {
-        //                ReportUrl = reportUrl
-        //            },
-        //            Status = 1,
-        //            Message = "Ticket Summary report URL generated successfully."
-        //        });
-        //    }
-        //    catch (Exception ex)
-        //    {
-        //        return BadRequest(new
-        //        {
-        //            Status = 0,
-        //            Message = $"Error generating Ticket Summary report: {ex.Message}"
-        //        });
-        //    }
-        //}
-
-        // =========================================================
         // EXPORT TICKET SUMMARY TO EXCEL
         // =========================================================
 
         [HttpGet]
-        [Authorize(Roles = "Admin,Support Executive,User")]
-        public IActionResult ExportTicketSummaryExcel(
+        public async Task<IActionResult> ExportTicketSummaryExcel(
         DateTime? FromDate = null,
         DateTime? ToDate = null,
         string Status = null,
@@ -1376,6 +1380,11 @@ namespace RMCERPAPI.Controllers
         {
             try
             {
+                if (!await HasTicketPermissionAsync("Report.Export"))
+                {
+                    return PermissionDenied();
+                }
+
                 var data = _ticketRepository.GetTicketSummaryReport(
                     FromDate,
                     ToDate,
@@ -1520,8 +1529,7 @@ namespace RMCERPAPI.Controllers
         // SEARCH TICKET SUMMARY REPORT
         // =========================================================
         [HttpGet]
-        [Authorize(Roles = "Admin,Support Executive,User")]
-        public IActionResult GetTicketSummaryReport(
+        public async Task<IActionResult> GetTicketSummaryReport(
             DateTime? FromDate = null,
             DateTime? ToDate = null,
             string Status = null,
@@ -1530,8 +1538,13 @@ namespace RMCERPAPI.Controllers
         {
             try
             {
+                if (!await HasTicketPermissionAsync("Report.View"))
+                {
+                    return PermissionDenied();
+                }
+
                 var data = _ticketRepository.GetTicketSummaryReport(
-                    FromDate,
+                                FromDate,
                     ToDate,
                     Status,
                     Priority,
@@ -1561,8 +1574,7 @@ namespace RMCERPAPI.Controllers
         // =========================================================
 
         [HttpGet]
-        [Authorize(Roles = "Admin,Support Executive,User")]
-        public IActionResult GetTicketPerformanceReport(
+        public async Task<IActionResult> GetTicketPerformanceReport(
         DateTime? FromDate = null,
         DateTime? ToDate = null,
         string Status = null,
@@ -1571,8 +1583,13 @@ namespace RMCERPAPI.Controllers
         {
             try
             {
+                if (!await HasTicketPermissionAsync("Report.View"))
+                {
+                    return PermissionDenied();
+                }
+
                 var data = _ticketRepository.GetTicketPerformanceReport(
-                    FromDate,
+                                FromDate,
                     ToDate,
                     Status,
                     Priority,
@@ -1595,8 +1612,7 @@ namespace RMCERPAPI.Controllers
         // EXPORT TICKET PERFORMANCE TO EXCEL
         // =========================================================
         [HttpGet]
-        [Authorize(Roles = "Admin,Support Executive,User")]
-        public IActionResult ExportTicketPerformanceExcel(
+            public async Task<IActionResult> ExportTicketPerformanceExcel(
             DateTime? FromDate = null,
             DateTime? ToDate = null,
             string Status = null,
@@ -1605,6 +1621,11 @@ namespace RMCERPAPI.Controllers
         {
             try
             {
+                if (!await HasTicketPermissionAsync("Report.Export"))
+                {
+                    return PermissionDenied();
+                }
+
                 var data = _ticketRepository.GetTicketPerformanceReport(
                     FromDate,
                     ToDate,
@@ -1763,18 +1784,17 @@ namespace RMCERPAPI.Controllers
             return User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
         }
 
-        private bool HasTicketPermission(string permissionKey)
+        private async Task<bool> HasTicketPermissionAsync(string permissionKey)
         {
             if (GetCurrentRole().Equals("Admin", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
 
-            return _ticketRepository.HasPermission(
+            return await _permissionService.HasPermissionAsync(
                 GetCurrentUserID(),
                 permissionKey);
         }
-
         private bool HasAccessToTicket(TicketModel ticket)
         {
             if (ticket == null)
@@ -1793,10 +1813,61 @@ namespace RMCERPAPI.Controllers
                 role.Equals("Developer", StringComparison.OrdinalIgnoreCase))
                 return isAssigned;
 
-            if (role.Equals("Sales/Marketing", StringComparison.OrdinalIgnoreCase))
+            if (role.Equals("Sales/Marketing", StringComparison.OrdinalIgnoreCase) ||
+                role.Equals("User", StringComparison.OrdinalIgnoreCase))
+            {
                 return isCreator;
+            }
 
             return false;
+        }
+
+        private bool HasHistoryAccessToTicket(TicketModel ticket)
+        {
+            if (ticket == null)
+                return false;
+
+            if (GetCurrentRole().Equals("Admin", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            decimal userID = GetCurrentUserID();
+
+            return ticket.CreatedBy == userID ||
+                   ticket.AssignedTo == userID;
+        }
+
+        private async Task<string> BuildTicketEmailBodyAsync(TicketModel ticket)
+        {
+            var values = new Dictionary<string, string>
+    {
+        { "TicketNo", ticket.TicketNo },
+        { "Title", ticket.Title },
+       // { "Status", ticket.Status },
+        { "Priority", ticket.Priority },
+        { "CategoryName", ticket.CategoryName },
+        { "CreatedByName", ticket.CreatedByName },
+        { "CreatedDate", ticket.CreatedDate?.ToString("dd-MMM-yyyy") },
+        { "Description", ticket.Description },
+
+        { "CompanyName", ticket.CompanyName },
+        { "ContactPerson", ticket.ContactPerson },
+        { "ContactNo", ticket.ContactNo },
+        { "EmailID", ticket.EmailID },
+
+        { "StartDate", ticket.StartDate?.ToString("dd-MMM-yyyy") },
+        { "EndDate", ticket.EndDate?.ToString("dd-MMM-yyyy") },
+        { "SLADueDate", ticket.SLADueDate?.ToString("dd-MMM-yyyy") },
+
+        { "AssignedToName", ticket.AssignedToName },
+        { "AssignByName", ticket.AssignByName },
+        { "AssignedDate", ticket.AssignedDate?.ToString("dd-MMM-yyyy") },
+
+        { "Problem", ticket.Problem },
+        { "Remarks", ticket.Remarks },
+        { "OtherRemarks", ticket.OtherRemarks }
+    };
+
+            return await _ticketEmailTemplateService.BuildTicketEmailBodyAsync(values);
         }
 
         private IActionResult PermissionDenied()

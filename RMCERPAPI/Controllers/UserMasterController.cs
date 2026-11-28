@@ -8,6 +8,8 @@ using System.Text;
 using RMCERPAPI.Models;
 using RMCERPAPI.Repository;
 using Microsoft.Extensions.Configuration;
+using RMCERPAPI.Services;
+using System.Threading.Tasks;
 
 namespace RMCERPAPI.Controllers
 {
@@ -17,15 +19,17 @@ namespace RMCERPAPI.Controllers
     {
         private readonly UserMasterRepository _userMasterRepository;
         private readonly IConfiguration _configuration;
+        private readonly PermissionService _permissionService;
 
         public UserMasterController(
-            UserMasterRepository userMasterRepository,
-            IConfiguration configuration)
+             UserMasterRepository userMasterRepository,
+             IConfiguration configuration,
+             PermissionService permissionService)
         {
             _userMasterRepository = userMasterRepository;
             _configuration = configuration;
+            _permissionService = permissionService;
         }
-
 
         // =========================================================
         // LOGIN
@@ -118,13 +122,74 @@ namespace RMCERPAPI.Controllers
         }
 
 
+        private async Task<bool> HasAllPermissionsAsync(params string[] permissionKeys)
+        {
+            // Admin bypass
+            if (User.IsInRole("Admin"))
+                return true;
+
+            string userIdValue =
+                User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (!decimal.TryParse(userIdValue, out decimal userID))
+                return false;
+
+            foreach (string permissionKey in permissionKeys)
+            {
+                bool hasPermission =
+                    await _permissionService.HasPermissionAsync(
+                        userID,
+                        permissionKey);
+
+                if (!hasPermission)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private async Task<bool> HasAnyPermissionAsync(params string[] permissionKeys)
+        {
+            // Admin bypass
+            if (User.IsInRole("Admin"))
+                return true;
+
+            string userIdValue =
+                User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (!decimal.TryParse(userIdValue, out decimal userID))
+                return false;
+
+            foreach (string permissionKey in permissionKeys)
+            {
+                bool hasPermission =
+                    await _permissionService.HasPermissionAsync(
+                        userID,
+                        permissionKey);
+
+                if (hasPermission)
+                    return true;
+            }
+
+            return false;
+        }
+
         // =========================================================
         // GET ALL USERS
         // =========================================================
-        [Authorize(Roles = "Admin")]
+
+        [Authorize]
         [HttpGet]
-        public IActionResult GetUserList()
+        public async Task<IActionResult> GetUserList()
         {
+            // Admin bypass OR User.View OR User.ManagePermissions
+            if (!await HasAnyPermissionAsync(
+                "User.View",
+                "User.ManagePermissions"))
+            {
+                return Forbid();
+            }
+
             try
             {
                 var data = _userMasterRepository.GetUserList();
@@ -147,13 +212,17 @@ namespace RMCERPAPI.Controllers
         }
 
 
+
         // =========================================================
         // GET USER BY ID
         // =========================================================
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [HttpGet]
-        public IActionResult GetUserByID(decimal UserID)
+        public async Task<IActionResult> GetUserByID(decimal UserID)
         {
+            if (!await HasAllPermissionsAsync("User.View"))
+                return Forbid();
+
             try
             {
                 var data = _userMasterRepository.GetUserByID(UserID);
@@ -166,7 +235,7 @@ namespace RMCERPAPI.Controllers
                         Message = "User not found."
                     });
                 }
-
+                 
                 return Ok(new
                 {
                     Data = data,
@@ -184,14 +253,16 @@ namespace RMCERPAPI.Controllers
             }
         }
 
-
         // =========================================================
         // ADD USER
         // =========================================================
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [HttpPost]
-        public IActionResult AddUser([FromBody] UserMasterModel model)
+        public async Task<IActionResult> AddUser([FromBody] UserMasterModel model)
         {
+            if (!await HasAllPermissionsAsync("User.Create"))
+                return Forbid();
+
             try
             {
                 if (model == null)
@@ -203,8 +274,7 @@ namespace RMCERPAPI.Controllers
                     });
                 }
 
-                decimal userID =
-                    _userMasterRepository.AddUser(model);
+                decimal userID = _userMasterRepository.AddUser(model);
 
                 return Ok(new
                 {
@@ -227,10 +297,13 @@ namespace RMCERPAPI.Controllers
         // =========================================================
         // UPDATE USER
         // =========================================================
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [HttpPut]
-        public IActionResult UpdateUser([FromBody] UserMasterModel model)
+        public async Task<IActionResult> UpdateUser([FromBody] UserMasterModel model)
         {
+            if (!await HasAllPermissionsAsync("User.Edit"))
+                return Forbid();
+
             try
             {
                 if (model == null || model.UserID <= 0)
@@ -275,10 +348,13 @@ namespace RMCERPAPI.Controllers
         // =========================================================
         // DEACTIVATE USER
         // =========================================================
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [HttpDelete]
-        public IActionResult DeactivateUser(decimal UserID)
+        public async Task<IActionResult> DeactivateUser(decimal UserID)
         {
+            if (!await HasAllPermissionsAsync("User.Deactivate"))
+                return Forbid();
+
             try
             {
                 var data =
@@ -314,10 +390,18 @@ namespace RMCERPAPI.Controllers
         // =========================================================
         // GET ACTIVE ROLES
         // =========================================================
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [HttpGet]
-        public IActionResult GetRoles()
+        public async Task<IActionResult> GetRoles()
         {
+            if (!await HasAnyPermissionAsync(
+                "User.View",
+                "User.Create",
+                "User.Edit"))
+            {
+                return Forbid();
+            }
+
             try
             {
                 var data = _userMasterRepository.GetRoles();
@@ -409,10 +493,12 @@ namespace RMCERPAPI.Controllers
         // GET PERMISSIONS FOR A USER
         // Admin only
         // =========================
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [HttpGet]
-        public IActionResult GetUserPermissions(decimal UserID)
+        public async Task<IActionResult> GetUserPermissions(decimal UserID)
         {
+            if (!await HasAllPermissionsAsync("User.ManagePermissions"))
+                return Forbid();
             try
             {
                 if (UserID <= 0)
@@ -447,13 +533,16 @@ namespace RMCERPAPI.Controllers
         // UPDATE USER PERMISSIONS
         // Admin only
         // =========================
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [HttpPut]
-        public IActionResult UpdateUserPermissions(
+        public async Task<IActionResult> UpdateUserPermissions(
             [FromBody] UpdateUserPermissionsModel model)
         {
             try
             {
+                if (!await HasAllPermissionsAsync("User.ManagePermissions"))
+                    return Forbid();
+
                 if (model == null || model.UserID <= 0)
                     return BadRequest(new
                     {
@@ -486,7 +575,7 @@ namespace RMCERPAPI.Controllers
                     Status = 0,
                     Message = ex.Message
                 });
-            }
+            } 
         }
     }
 }

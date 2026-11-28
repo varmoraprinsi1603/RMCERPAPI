@@ -1,0 +1,245 @@
+﻿
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ticket Notification</title>
+</head>
+
+<body style="margin:0; padding:0; background-color:#f3f5f9; font-family:Arial, Helvetica, sans-serif; color:#263248;">
+
+    <table width="100%" cellpadding="0" cellspacing="0" border="0"
+           style="background-color:#f3f5f9; padding:30px 12px;">
+        <tr>
+            <td align="center">
+
+                <table width="100%" cellpadding="0" cellspacing="0" border="0"
+                       style="max-width:650px; background-color:#ffffff;">
+
+                    <!-- HEADER -->
+                    <tr>
+                        <td style="background-color:#172b4d; padding:28px 32px;">
+
+                            <div style="font-size:24px; font-weight:bold; color:#ffffff; letter-spacing:1px;">
+                                TIXNOVA
+                            </div>
+
+                            <div style="font-size:12px; color:#c7d5eb; margin-top:6px; letter-spacing:1.5px;">
+                                SERVICE DESK NOTIFICATION
+                            </div>
+
+                        </td>
+                    </tr>
+
+                    <!-- INTRO -->
+                    <tr>
+                        <td style="padding:30px 32px 20px;">
+
+                            <div style="font-size:21px; font-weight:bold; color:#172b4d;">
+                                Ticket Notification
+                            </div>
+
+                            <p style="font-size:14px; line-height:22px; color:#64748b; margin:12px 0 0;">
+                                Dear Team,
+                                <br><br>
+                                A support ticket has been created or shared with you.
+                                Please find the ticket information below.
+                            </p>
+
+                        </td>
+                    </tr>
+
+                    <!-- TICKET SUMMARY -->
+                    <tr>
+                        <td style="padding:0 32px 20px;">
+
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0"
+                                   style="background-color:#f5f8ff; border:1px solid #dce6f5;">
+
+                                <tr>
+                                    <td style="padding:20px;">
+
+                                        <div style="font-size:11px; color:#64748b; font-weight:bold; letter-spacing:1px;">
+                                            TICKET NUMBER
+                                        </div>
+
+                                        <div style="font-size:22px; font-weight:bold; color:#2563eb; margin-top:7px;">
+                                            {{TicketNo}}
+                                        </div>
+
+                                        <div style="font-size:16px; font-weight:bold; color:#172b4d; margin-top:12px;">
+                                            {{Title}}
+                                        </div>
+
+                                        <div style="margin-top:15px;">
+                                            <span style="display:inline-block; background-color:#fff0d9; color:#a65b00; padding:7px 13px; font-size:12px; font-weight:bold;">
+                                                {{Priority}} Priority
+                                            </span>
+                                        </div>
+
+                                    </td>
+                                </tr>
+                            </table>
+
+                        </td>
+                    </tr>
+
+                    <!-- TICKET DETAILS -->
+                    <tr>
+                        <td style="padding:0 32px 30px;">
+
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0"
+                                   style="background-color:#ffffff;">
+
+                                <!-- TICKET INFORMATION -->
+                                <tr>
+                                    <td style="padding:0 0 24px;">
+
+                                        <div style="font-size:15px; font-weight:bold; color:#172b4d; padding-bottom:12px; border-bottom:1px solid #e8edf4;">
+                                            Ticket Information
+                                        </div>
+
+                                        <table width="100%" cellpadding="9" cellspacing="0" border="0" style="font-size:13px;">
+                                            <tr>
+                                                <td width="35%" style="color:#64748b;">Category</td>
+                                                <td style="color:#263248; font-weight:bold;">{{CategoryName}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Created By</td>
+                                                <td style="color:#263248;">{{CreatedByName}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Created Date</td>
+                                                <td style="color:#263248;">{{CreatedDate}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Description</td>
+                                                <td style="color:#263248;">{{Description}}</td>
+                                            </tr>
+                                        </table>
+
+                                    </td>
+                                </tr>
+
+                                <!-- CUSTOMER INFORMATION -->
+                                <tr>
+                                    <td style="padding:0 0 24px;">
+
+                                        <div style="font-size:15px; font-weight:bold; color:#172b4d; padding-bottom:12px; border-bottom:1px solid #e8edf4;">
+                                            Customer Information
+                                        </div>
+
+                                        <table width="100%" cellpadding="9" cellspacing="0" border="0" style="font-size:13px;">
+                                            <tr>
+                                                <td width="35%" style="color:#64748b;">Company Name</td>
+                                                <td style="color:#263248;">{{CompanyName}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Contact Person</td>
+                                                <td style="color:#263248;">{{ContactPerson}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Contact Number</td>
+                                                <td style="color:#263248;">{{ContactNo}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Email Address</td>
+                                                <td style="color:#263248;">{{EmailID}}</td>
+                                            </tr>
+                                        </table>
+
+                                    </td>
+                                </tr>
+
+                                <!-- SCHEDULE -->
+                                <tr>
+                                    <td style="padding:0 0 24px;">
+
+                                        <div style="font-size:15px; font-weight:bold; color:#172b4d; padding-bottom:12px; border-bottom:1px solid #e8edf4;">
+                                            Schedule
+                                        </div>
+
+                                        <table width="100%" cellpadding="9" cellspacing="0" border="0" style="font-size:13px;">
+                                            <tr>
+                                                <td width="35%" style="color:#64748b;">Start Date</td>
+                                                <td style="color:#263248;">{{StartDate}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">End Date</td>
+                                                <td style="color:#263248;">{{EndDate}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">SLA Due Date</td>
+                                                <td style="color:#263248; font-weight:bold;">{{SLADueDate}}</td>
+                                            </tr>
+                                        </table>
+
+                                    </td>
+                                </tr>
+
+                                <!-- ASSIGNMENT INFORMATION -->
+                                <tr>
+                                    <td style="padding:0 0 24px;">
+
+                                        <div style="font-size:15px; font-weight:bold; color:#172b4d; padding-bottom:12px; border-bottom:1px solid #e8edf4;">
+                                            Assignment Information
+                                        </div>
+
+                                        <table width="100%" cellpadding="9" cellspacing="0" border="0" style="font-size:13px;">
+                                            <tr>
+                                                <td width="35%" style="color:#64748b;">Assigned To</td>
+                                                <td style="color:#263248;">{{AssignedToName}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Assigned By</td>
+                                                <td style="color:#263248;">{{AssignByName}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Assigned Date</td>
+                                                <td style="color:#263248;">{{AssignedDate}}</td>
+                                            </tr>
+                                        </table>
+
+                                    </td>
+                                </tr>
+
+                                <!-- ADDITIONAL DETAILS -->
+                                <tr>
+                                    <td style="padding:0 0 15px;">
+
+                                        <div style="font-size:15px; font-weight:bold; color:#172b4d; padding-bottom:12px; border-bottom:1px solid #e8edf4;">
+                                            Additional Details
+                                        </div>
+
+                                        <table width="100%" cellpadding="9" cellspacing="0" border="0" style="font-size:13px;">
+                                            <tr>
+                                                <td width="35%" style="color:#64748b;">Problem</td>
+                                                <td style="color:#263248;">{{Problem}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color:#64748b;">Remarks</td>
+                                                <td style="color:#263248;">{{Remarks}}</td>
+                                            </tr>
+                                            <tr>
+                                                <td width="35%" style="color:#64748b;">Other Remarks</td>
+                                                <td style="color:#263248;">{{OtherRemarks}}</td>
+                                            </tr>
+                                        </table>
+
+                                    </td>
+                                </tr>
+
+                            </table>
+
+                        </td>
+                    </tr>
+
+                </table>
+
+            </td>
+        </tr>
+    </table>
+
+</body>
+</html>
