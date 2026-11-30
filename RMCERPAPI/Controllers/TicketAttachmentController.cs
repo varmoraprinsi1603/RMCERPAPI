@@ -1,13 +1,17 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using RMCERPAPI.Repository;
+using RMCERPAPI.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -16,10 +20,12 @@ namespace RMCERPAPI.Controllers
 {
     [Route("api/[controller]/[action]")]
     [ApiController]
-    [Authorize(Roles = "Admin,Support Executive,User")]
+    [Authorize]
     public class TicketAttachmentController : ControllerBase
     {
         private readonly IWebHostEnvironment _environment;
+        private readonly TicketRepository _ticketRepository;
+        private readonly PermissionService _permissionService;
 
         private static readonly string[] AllowedExtensions =
         {
@@ -38,9 +44,58 @@ namespace RMCERPAPI.Controllers
             public string OriginalFileName { get; set; } = string.Empty;
         }
 
-        public TicketAttachmentController(IWebHostEnvironment environment)
+        public TicketAttachmentController(
+            IWebHostEnvironment environment,
+            TicketRepository ticketRepository,
+            PermissionService permissionService)
         {
             _environment = environment;
+            _ticketRepository = ticketRepository;
+            _permissionService = permissionService;
+        }
+
+        // Check whether the current user can access this ticket.
+        private async Task<bool> CanAccessTicketAsync(decimal ticketID)
+        {
+            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var userRole = User.FindFirst(ClaimTypes.Role)?.Value;
+
+            if (!decimal.TryParse(userIdClaim, out decimal currentUserID) ||
+                string.IsNullOrWhiteSpace(userRole))
+            {
+                return false;
+            }
+
+            // Admin has full access.
+            if (userRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            // Other users must have Ticket.View permission.
+            bool hasPermission = await _permissionService.HasPermissionAsync(
+                currentUserID,
+                "Ticket.View");
+
+            if (!hasPermission)
+            {
+                return false;
+            }
+
+            // Fetch ticket using the existing repository method.
+            var ticket = _ticketRepository.GetTicketByID(
+                ticketID,
+                currentUserID,
+                userRole);
+
+            if (ticket == null)
+            {
+                return false;
+            }
+
+            // Only creator or assigned user can access attachments.
+            return ticket.CreatedBy == currentUserID ||
+                   ticket.AssignedTo == currentUserID;
         }
 
         [HttpPost]
@@ -70,6 +125,15 @@ namespace RMCERPAPI.Controllers
                     {
                         Status = 0,
                         Message = "Please select a file."
+                    });
+                }
+
+                if (!await CanAccessTicketAsync(TicketID))
+                {
+                    return StatusCode(403, new
+                    {
+                        Status = 0,
+                        Message = "You are not authorized to access attachments for this ticket."
                     });
                 }
 
@@ -117,7 +181,6 @@ namespace RMCERPAPI.Controllers
                 var folder = GetTicketFolder(TicketID);
                 Directory.CreateDirectory(folder);
 
-                // Original filename is not used as the physical storage filename.
                 var storedName = $"{Guid.NewGuid():N}{extension}";
 
                 filePath = Path.Combine(folder, storedName);
@@ -160,7 +223,6 @@ namespace RMCERPAPI.Controllers
             }
             catch (Exception)
             {
-                // Clean up partial files if upload or metadata saving fails.
                 TryDeleteFile(filePath);
                 TryDeleteFile(metadataPath);
 
@@ -173,7 +235,7 @@ namespace RMCERPAPI.Controllers
         }
 
         [HttpGet]
-        public IActionResult GetFiles(decimal TicketID)
+        public async Task<IActionResult> GetFiles(decimal TicketID)
         {
             try
             {
@@ -183,6 +245,15 @@ namespace RMCERPAPI.Controllers
                     {
                         Status = 0,
                         Message = "Invalid TicketID."
+                    });
+                }
+
+                if (!await CanAccessTicketAsync(TicketID))
+                {
+                    return StatusCode(403, new
+                    {
+                        Status = 0,
+                        Message = "You are not authorized to access attachments for this ticket."
                     });
                 }
 
@@ -241,7 +312,7 @@ namespace RMCERPAPI.Controllers
         }
 
         [HttpGet]
-        public IActionResult Download(decimal TicketID, string fileName)
+        public async Task<IActionResult> Download(decimal TicketID, string fileName)
         {
             try
             {
@@ -251,6 +322,15 @@ namespace RMCERPAPI.Controllers
                     {
                         Status = 0,
                         Message = "Invalid attachment details."
+                    });
+                }
+
+                if (!await CanAccessTicketAsync(TicketID))
+                {
+                    return StatusCode(403, new
+                    {
+                        Status = 0,
+                        Message = "You are not authorized to access attachments for this ticket."
                     });
                 }
 
@@ -311,7 +391,7 @@ namespace RMCERPAPI.Controllers
         }
 
         [HttpDelete]
-        public IActionResult Delete(decimal TicketID, string fileName)
+        public async Task<IActionResult> Delete(decimal TicketID, string fileName)
         {
             try
             {
@@ -321,6 +401,15 @@ namespace RMCERPAPI.Controllers
                     {
                         Status = 0,
                         Message = "Invalid attachment details."
+                    });
+                }
+
+                if (!await CanAccessTicketAsync(TicketID))
+                {
+                    return StatusCode(403, new
+                    {
+                        Status = 0,
+                        Message = "You are not authorized to access attachments for this ticket."
                     });
                 }
 
@@ -361,7 +450,6 @@ namespace RMCERPAPI.Controllers
                     });
                 }
 
-                // Delete the attachment and its metadata.
                 System.IO.File.Delete(filePath);
 
                 var metadataPath = GetMetadataPath(folder, safeName);
@@ -422,15 +510,12 @@ namespace RMCERPAPI.Controllers
                 }
                 catch (JsonException)
                 {
-                    // Fall back to the stored name if metadata is invalid.
                 }
                 catch (IOException)
                 {
-                    // Fall back to the stored name if metadata cannot be read.
                 }
             }
 
-            // Fallback for older attachments without metadata.
             return storedName;
         }
 
@@ -448,11 +533,9 @@ namespace RMCERPAPI.Controllers
             }
             catch (IOException)
             {
-                // Do not expose server file-system details to the client.
             }
             catch (UnauthorizedAccessException)
             {
-                // Cleanup can be retried after file permissions are checked.
             }
         }
 
@@ -589,8 +672,6 @@ namespace RMCERPAPI.Controllers
 
             try
             {
-                // Detects UTF-8, UTF-16 and UTF-32 BOMs.
-                // Without a BOM, strict UTF-8 decoding is used.
                 using var reader = new StreamReader(
                     stream,
                     new UTF8Encoding(false, true),

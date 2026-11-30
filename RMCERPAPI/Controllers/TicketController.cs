@@ -1386,12 +1386,14 @@ namespace RMCERPAPI.Controllers
                 }
 
                 var data = _ticketRepository.GetTicketSummaryReport(
-                    FromDate,
-                    ToDate,
-                    Status,
-                    Priority,
-                    AssignedToName
-                );
+    FromDate,
+    ToDate,
+    Status,
+    Priority,
+    AssignedToName,
+    GetCurrentUserID(),
+    GetCurrentRole().Equals("Admin", StringComparison.OrdinalIgnoreCase)
+);
 
                 using (var workbook = new ClosedXML.Excel.XLWorkbook())
                 {
@@ -1544,12 +1546,14 @@ namespace RMCERPAPI.Controllers
                 }
 
                 var data = _ticketRepository.GetTicketSummaryReport(
-                                FromDate,
-                    ToDate,
-                    Status,
-                    Priority,
-                    AssignedToName
-                );
+    FromDate,
+    ToDate,
+    Status,
+    Priority,
+    AssignedToName,
+    GetCurrentUserID(),
+    GetCurrentRole().Equals("Admin", StringComparison.OrdinalIgnoreCase)
+);
 
                 return Ok(new
                 {
@@ -1589,12 +1593,14 @@ namespace RMCERPAPI.Controllers
                 }
 
                 var data = _ticketRepository.GetTicketPerformanceReport(
-                                FromDate,
-                    ToDate,
-                    Status,
-                    Priority,
-                    AssignedToName
-                );
+    FromDate,
+    ToDate,
+    Status,
+    Priority,
+    AssignedToName,
+    GetCurrentUserID(),
+    GetCurrentRole().Equals("Admin", StringComparison.OrdinalIgnoreCase)
+);
 
                 return Ok(data);
             }
@@ -1627,12 +1633,14 @@ namespace RMCERPAPI.Controllers
                 }
 
                 var data = _ticketRepository.GetTicketPerformanceReport(
-                    FromDate,
-                    ToDate,
-                    Status,
-                    Priority,
-                    AssignedToName
-                );
+    FromDate,
+    ToDate,
+    Status,
+    Priority,
+    AssignedToName,
+    GetCurrentUserID(),
+    GetCurrentRole().Equals("Admin", StringComparison.OrdinalIgnoreCase)
+);
 
                 using (var workbook = new ClosedXML.Excel.XLWorkbook())
                 {

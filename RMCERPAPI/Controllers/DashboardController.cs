@@ -1,7 +1,9 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RMCERPAPI.Repository;
 using System;
+using System.Security.Claims;
 
 namespace RMCERPAPI.Controllers
 {
@@ -23,7 +25,25 @@ namespace RMCERPAPI.Controllers
         {
             try
             {
-                var data = _dashboardRepository.GetDashboard();
+                var userIdClaim = User.FindFirst(
+                    ClaimTypes.NameIdentifier)?.Value;
+
+                var userRole = User.FindFirst(
+                    ClaimTypes.Role)?.Value;
+
+                if (!decimal.TryParse(userIdClaim, out decimal currentUserID) ||
+                    string.IsNullOrWhiteSpace(userRole))
+                {
+                    return Unauthorized(new
+                    {
+                        Status = 0,
+                        Message = "Invalid user authentication details."
+                    });
+                }
+
+                var data = _dashboardRepository.GetDashboard(
+                    currentUserID,
+                    userRole);
 
                 if (data == null)
                 {

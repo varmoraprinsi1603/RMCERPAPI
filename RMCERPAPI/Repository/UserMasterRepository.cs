@@ -139,8 +139,7 @@ namespace RMCERPAPI.Repository
                     PrcType = 5,
                     UserID = model.UserID,
                     UserName = model.UserName,
-                    Password = model.Password,
-                   
+                         
                     EmailID = model.EmailID,
                     Mobile = model.Mobile,
                     RoleID = model.RoleID
@@ -185,6 +184,63 @@ namespace RMCERPAPI.Repository
             }
         }
 
+        // =========================
+        // ACTIVATE / DEACTIVATE USER
+        // =========================
+        public UserMasterModel UpdateUserStatus(decimal UserID, bool IsActive)
+        {
+            using (IDbConnection connection = OpenConnection())
+            {
+                string sql = "ProcUserMaster";
+
+                var param = new
+                {
+                    PrcType = 9,
+                    UserID = UserID,
+                    IsActive = IsActive
+                };
+
+                return connection.Query<UserMasterModel>(
+                    sql,
+                    param,
+                    null,
+                    true,
+                    2000,
+                    CommandType.StoredProcedure
+                ).FirstOrDefault();
+            }
+        }
+
+        // =========================
+        // CHANGE USER PASSWORD
+        // =========================
+        public UserMasterModel ChangeUserPassword(
+            decimal UserID,
+            string NewPassword,
+            string ConfirmPassword)
+        {
+            using (IDbConnection connection = OpenConnection())
+            {
+                string sql = "ProcUserMaster";
+
+                var param = new
+                {
+                    PrcType = 10,
+                    UserID = UserID,
+                    Password = NewPassword,
+                    ConfirmPassword = ConfirmPassword
+                };
+
+                return connection.Query<UserMasterModel>(
+                    sql,
+                    param,
+                    null,
+                    true,
+                    2000,
+                    CommandType.StoredProcedure
+                ).FirstOrDefault();
+            }
+        }
 
         // =========================
         // GET ACTIVE ROLES

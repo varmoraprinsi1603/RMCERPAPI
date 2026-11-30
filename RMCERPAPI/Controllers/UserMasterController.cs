@@ -344,6 +344,77 @@ namespace RMCERPAPI.Controllers
             }
         }
 
+        // =========================================================
+        // CHANGE USER PASSWORD
+        // =========================================================
+        [Authorize]
+        [HttpPut]
+        public async Task<IActionResult> ChangeUserPassword(
+            [FromBody] ChangeUserPasswordModel model)
+        {
+            if (!await HasAllPermissionsAsync("User.Edit"))
+                return Forbid();
+
+            try
+            {
+                if (model == null || model.UserID <= 0)
+                {
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "Invalid user data."
+                    });
+                }
+
+                if (string.IsNullOrWhiteSpace(model.NewPassword))
+                {
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "New password is required."
+                    });
+                }
+
+                if (model.NewPassword != model.ConfirmPassword)
+                {
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "New password and confirm password do not match."
+                    });
+                }
+
+                var data = _userMasterRepository.ChangeUserPassword(
+                    model.UserID,
+                    model.NewPassword,
+                    model.ConfirmPassword
+                );
+
+                if (data == null)
+                {
+                    return NotFound(new
+                    {
+                        Status = 0,
+                        Message = "User not found."
+                    });
+                }
+
+                return Ok(new
+                {
+                    Data = data,
+                    Status = 1,
+                    Message = "Password changed successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new
+                {
+                    Status = 0,
+                    Message = $"Error changing password: {ex.Message}"
+                });
+            }
+        }
 
         // =========================================================
         // DEACTIVATE USER
@@ -386,6 +457,61 @@ namespace RMCERPAPI.Controllers
             }
         }
 
+        // =========================================================
+        // ACTIVATE / DEACTIVATE USER
+        // =========================================================
+        [Authorize]
+        [HttpPut]
+        public async Task<IActionResult> UpdateUserStatus(
+            decimal UserID,
+            bool IsActive)
+        {
+            if (!await HasAllPermissionsAsync("User.Deactivate"))
+                return Forbid();
+
+            try
+            {
+                if (UserID <= 0)
+                {
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "Invalid UserID."
+                    });
+                }
+
+                var data = _userMasterRepository.UpdateUserStatus(
+                    UserID,
+                    IsActive
+                );
+
+                if (data == null)
+                {
+                    return NotFound(new
+                    {
+                        Status = 0,
+                        Message = "User not found."
+                    });
+                }
+
+                return Ok(new
+                {
+                    Data = data,
+                    Status = 1,
+                    Message = IsActive
+                        ? "User activated successfully."
+                        : "User deactivated successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new
+                {
+                    Status = 0,
+                    Message = $"Error updating user status: {ex.Message}"
+                });
+            }
+        }
 
         // =========================================================
         // GET ACTIVE ROLES

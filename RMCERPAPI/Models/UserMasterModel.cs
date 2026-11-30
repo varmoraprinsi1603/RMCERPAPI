@@ -25,4 +25,11 @@ namespace RMCERPAPI.Models
         public string RoleName { get; set; }
         public bool IsActive { get; set; }
     }
+
+    public class ChangeUserPasswordModel
+    {
+        public decimal UserID { get; set; }
+        public string NewPassword { get; set; } = "";
+        public string ConfirmPassword { get; set; } = "";
+    }
 }

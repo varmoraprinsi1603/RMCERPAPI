@@ -148,7 +148,7 @@ namespace RMCERPAPI.Repository
                 var param = new
                 {
                     PrcType = 3,
-                    TicketNo = model.TicketNo,
+                    //TicketNo = model.TicketNo,
                     Title = model.Title,
                     Description = model.Description,
                     CategoryID = model.CategoryID,
@@ -455,12 +455,14 @@ namespace RMCERPAPI.Repository
         // =========================================================
         // Ticket Summary Report Data
         // =========================================================
-        public List<dynamic> GetTicketSummaryReport(
-            DateTime? FromDate,
-            DateTime? ToDate,
-            string Status,
-            string Priority,
-            string AssignedToName)
+     public List<dynamic> GetTicketSummaryReport(
+     DateTime? FromDate,
+     DateTime? ToDate,
+     string Status,
+     string Priority,
+     string AssignedToName,
+     decimal CurrentUserID,
+     bool IsAdmin)
         {
             using (IDbConnection connection = OpenConnection())
             {
@@ -472,7 +474,9 @@ namespace RMCERPAPI.Repository
                     ToDate = ToDate,
                     Status = Status,
                     Priority = Priority,
-                    AssignedToName = AssignedToName
+                    AssignedToName = AssignedToName,
+                    CurrentUserID = CurrentUserID,
+                    IsAdmin = IsAdmin
                 };
 
                 return connection.Query(
@@ -490,13 +494,15 @@ namespace RMCERPAPI.Repository
         // Ticket Performance Report Data
         // =========================================================
 
-          public List<dynamic> GetTicketPerformanceReport(
-          DateTime? FromDate,
-          DateTime? ToDate,
-          string Status,
-          string Priority,
-          string AssignedToName)
-          {
+        public List<dynamic> GetTicketPerformanceReport(
+    DateTime? FromDate,
+    DateTime? ToDate,
+    string Status,
+    string Priority,
+    string AssignedToName,
+    decimal CurrentUserID,
+    bool IsAdmin)
+        {
             using (IDbConnection connection = OpenConnection())
             {
                 string sql = "ProcReportTicketPerformance";
@@ -507,7 +513,9 @@ namespace RMCERPAPI.Repository
                     ToDate = ToDate,
                     Status = Status,
                     Priority = Priority,
-                    AssignedToName = AssignedToName
+                    AssignedToName = AssignedToName,
+                    CurrentUserID = CurrentUserID,
+                    IsAdmin = IsAdmin
                 };
 
                 return connection.Query(
@@ -519,9 +527,10 @@ namespace RMCERPAPI.Repository
                     CommandType.StoredProcedure
                 ).ToList();
             }
-          }
-
-        // 6.1 Get Ticket Assignment History
+        }
+        // =========================================================
+        //  Get Ticket Assignment History
+        // =========================================================
         public List<dynamic> GetTicketAssignmentHistory(decimal TicketID)
         {
             using (IDbConnection connection = OpenConnection())
@@ -545,6 +554,9 @@ namespace RMCERPAPI.Repository
             }
         }
 
+        // =========================================================
+        //  Get Ticket Priority History
+        // =========================================================
         public List<dynamic> GetTicketPriorityHistory(decimal TicketID)
         {
             using (IDbConnection connection = OpenConnection())
