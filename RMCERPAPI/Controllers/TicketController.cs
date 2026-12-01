@@ -1639,8 +1639,7 @@ namespace RMCERPAPI.Controllers
     Priority,
     AssignedToName,
     GetCurrentUserID(),
-    GetCurrentRole().Equals("Admin", StringComparison.OrdinalIgnoreCase)
-);
+    GetCurrentRole().Equals("Admin", StringComparison.OrdinalIgnoreCase));
 
                 using (var workbook = new ClosedXML.Excel.XLWorkbook())
                 {

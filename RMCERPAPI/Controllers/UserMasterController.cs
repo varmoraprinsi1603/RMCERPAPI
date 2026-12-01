@@ -550,22 +550,33 @@ namespace RMCERPAPI.Controllers
         }
 
         // =========================================================
-        // GET ACTIVE SUPPORT EXECUTIVES
+        // ADD NEW ROLE
         // =========================================================
         [Authorize]
-        [HttpGet]
-        public IActionResult GetSupportExecutives()
+        [HttpPost]
+        public async Task<IActionResult> AddRole([FromBody] RoleModel model)
         {
+            if (!await HasAllPermissionsAsync("User.ManagePermissions"))
+                return Forbid();
+
             try
             {
-                var data =
-                    _userMasterRepository.GetSupportExecutives();
+                if (model == null || string.IsNullOrWhiteSpace(model.RoleName))
+                {
+                    return BadRequest(new
+                    {
+                        Status = 0,
+                        Message = "Role name is required."
+                    });
+                }
+
+                var data = _userMasterRepository.AddRole(model.RoleName);
 
                 return Ok(new
                 {
                     Data = data,
                     Status = 1,
-                    Message = "Support executive list fetched successfully."
+                    Message = "Role added successfully."
                 });
             }
             catch (Exception ex)
@@ -573,7 +584,7 @@ namespace RMCERPAPI.Controllers
                 return BadRequest(new
                 {
                     Status = 0,
-                    Message = $"Error fetching support executives: {ex.Message}"
+                    Message = ex.Message
                 });
             }
         }
@@ -617,7 +628,6 @@ namespace RMCERPAPI.Controllers
 
         // =========================
         // GET PERMISSIONS FOR A USER
-        // Admin only
         // =========================
         [Authorize]
         [HttpGet]
@@ -657,7 +667,6 @@ namespace RMCERPAPI.Controllers
 
         // =========================
         // UPDATE USER PERMISSIONS
-        // Admin only
         // =========================
         [Authorize]
         [HttpPut]

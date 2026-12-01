@@ -267,10 +267,11 @@ namespace RMCERPAPI.Repository
             }
         }
 
+
         // =========================
-        // GET ACTIVE SUPPORT EXECUTIVES
+        // ADD NEW ROLE
         // =========================
-        public List<UserMasterModel> GetSupportExecutives()
+        public RoleModel AddRole(string roleName)
         {
             using (IDbConnection connection = OpenConnection())
             {
@@ -278,20 +279,20 @@ namespace RMCERPAPI.Repository
 
                 var param = new
                 {
-                    PrcType = 8
+                    PrcType = 11,
+                    RoleName = roleName
                 };
 
-                return connection.Query<UserMasterModel>(
+                return connection.Query<RoleModel>(
                     sql,
                     param,
                     null,
                     true,
                     2000,
                     CommandType.StoredProcedure
-                ).ToList();
+                ).FirstOrDefault();
             }
         }
-
         // =========================
         // GET PERMISSIONS FOR USER
         // =========================
