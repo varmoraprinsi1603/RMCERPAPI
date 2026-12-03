@@ -432,6 +432,7 @@ namespace RMCERPAPI.Controllers
 
                 // Always trust authenticated identity.
                 model.CreatedBy = currentUserID;
+                model.CreatedDate = DateTime.Now;
 
                 // Save ticket first.
                 decimal ticketID = _ticketRepository.AddTicket(model);
@@ -1650,7 +1651,7 @@ namespace RMCERPAPI.Controllers
                     // Headers
                     // =========================
                     worksheet.Cell(1, 1).Value =
-                        "Support Executive";
+                        "User Name";
 
                     worksheet.Cell(1, 2).Value =
                         "Total Assigned";
@@ -1686,7 +1687,7 @@ namespace RMCERPAPI.Controllers
                     foreach (var item in data)
                     {
                         worksheet.Cell(row, 1).Value =
-                            item.SupportExecutive ?? "";
+                            item.UserName ?? "";
 
                         worksheet.Cell(row, 2).Value =
                             item.TotalAssigned;
@@ -1697,19 +1698,14 @@ namespace RMCERPAPI.Controllers
                         worksheet.Cell(row, 4).Value =
                             item.Pending;
 
-                        if (item.AverageResolutionTimeHours != null)
+                        if (item.AverageResolutionTimeText != null)
                         {
                             worksheet.Cell(row, 5).Value =
-                                item.AverageResolutionTimeHours;
-
-                            worksheet.Cell(row, 5)
-                                .Style.NumberFormat.Format =
-                                "0.00";
+                                item.AverageResolutionTimeText;
                         }
                         else
                         {
-                            worksheet.Cell(row, 5).Value =
-                                "";
+                            worksheet.Cell(row, 5).Value = "";
                         }
 
                         row++;

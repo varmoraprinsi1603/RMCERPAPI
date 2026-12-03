@@ -1,5 +1,4 @@
-﻿
-using Dapper;
+﻿using Dapper;
 using RMCERPAPI.Models;
 using System.Data;
 using System.Linq;
